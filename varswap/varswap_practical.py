@@ -46,7 +46,7 @@ def intro(mo):
     1. *The log-contract payoff* each recipe actually delivers, drawn against the exact one in the
        style of DDKZ's Appendix A figure, with the LP upper and lower bounds around it.
     2. *The fair variance* each recipe gives, on a synthetic market where the exact answer is known
-       and on a real SPX chain (Yahoo Finance close, 9 Oct 2026) with **1 week** and **2 trading days**
+       and on a real SPX chain (Yahoo Finance close, 16 Oct 2026) with **1 week** and **2 trading days**
        to expiry.
     3. *The option weights*, i.e. what you would actually trade, strike by strike, in SPX contracts.
 
@@ -255,7 +255,7 @@ def theory(mo):
 
       The term removes value that is not volatility, and it is zero when $F$ sits on a strike.
     * **How big?** With $K_0=7800$, $F=7803.5$, so $x=F/K_0-1=4.5\times10^{-4}$, and one week to expiry
-      ($T=7/365$), the offset is about $x^2/T\approx1.06\times10^{-5}$ in variance, roughly $0.005$ vol
+      ($T=7/365$), the offset is about $x^2/T\approx1.05\times10^{-5}$ in variance, roughly $0.005$ vol
       points at an 11% vol. It is small, but it is a systematic bias, and it grows quickly with the gap.
 
     Every method below is a different way to turn the two integrals into a finite sum over the listed
@@ -272,14 +272,14 @@ def data_md(mo):
     ### 2.1 A real chain: SPX weeklies from Yahoo Finance
 
     `fetch_spx_chain.py` (in this folder) saved the SPX chain from Yahoo Finance after the close on
-    **Friday 9 October 2026** to `data/spx_chain_2026-10-09.csv`. Yahoo only serves the current chain,
+    **Friday 16 October 2026** to `data/spx_chain_2026-10-16.csv`. Yahoo only serves the current chain,
     so this file is the frozen record. We use the PM-settled weekly `SPXW` options:
 
-    * **1 week:** expiry Friday 16 Oct, $T=7/365$.
-    * **2 trading days:** expiry Tuesday 13 Oct, $T=4/365$. That is two trading days but four calendar
+    * **1 week:** expiry Friday 23 Oct, $T=7/365$.
+    * **2 trading days:** expiry Tuesday 20 Oct, $T=4/365$. That is two trading days but four calendar
       days, because of the weekend. Measured in calendar time, $T$ includes two quiet weekend days, so
-      the implied vols come out **low**: about 6.7% at the money, against 9.4% for the 1-week options.
-      Measured in trading days ($T=2/252$), the same prices give about 7.9%.
+      the implied vols come out **low**: about 12.4% at the money, against 13.9% for the 1-week options.
+      Measured in trading days ($T=2/252$), the same prices give about 14.6%.
 
     From the quotes we need, for each strike, one option price, plus the forward $F$ and the split
     strike $K_0$. The steps follow the CBOE VIX white paper, plus two clean-up steps that the LP of
@@ -287,17 +287,19 @@ def data_md(mo):
     for understanding the methods.
 
     *A caveat about the real chain.* The exchange lists SPXW strikes every 5 points near the money,
-    but Yahoo's snapshot leaves some of them out (a strike shows up only if it was quoted or traded).
-    The real chain therefore has the occasional 10–55-point hole near the money and 25–100-point
-    spacing in the wings. That makes it a realistic test of uneven spacing. The synthetic market of
-    section 2.2 supplies the clean 5-point case.
+    but Yahoo's snapshot can leave some of them out (a strike shows up only if it was quoted or traded),
+    so it pays to check the spacing. On this snapshot both chains are exactly 5 points apart out to about ±4% of
+    $F$; beyond that the spacing widens, to 25 points or more from about 9% away at one week (6.5% at two days)
+    and to 400 (1 week) and 200 (2 days) points in the far wings. That makes the wings a realistic test of
+    uneven spacing. The synthetic market of section 2.2 supplies the clean 5-point case everywhere.
     """),
     mo.accordion({"Data plumbing: from Yahoo quotes to one price per strike (click to open)": mo.md(r"""
     1. **Price = mid of bid and ask.** Two kinds of quote are dropped:
        * quotes with a zero bid;
-       * *stale* quotes, from contracts that did not trade on 9 October. Yahoo keeps showing the bid/ask
-         they had on an earlier day. For example, the 2-day put at 7,815 showed 51.8/52.2 when its
-         neighbours traded near 20.
+       * *stale* quotes, from contracts that did not trade on 16 October: their last trade can be weeks
+         old, as for the 2-day call at 7,410 (last traded 17 September). On this snapshot every such
+         quote is deep in the money, so none would enter the out-of-the-money strip anyway, but the
+         filter stays as a safeguard: a stale out-of-the-money quote could sit far from its neighbours.
     2. **Forward from put–call parity.** For forward prices, $C(K)-P(K)=F-K$. Find the strike $K^*$
        where $|C-P|$ is smallest and set $F=K^*+e^{rT}\,(C-P)$, with the quoted (discounted) prices. We
        take $r=4\%$; over a week the discount factor is $0.9992$, so $r$ barely matters.
@@ -310,7 +312,7 @@ def data_md(mo):
        * The slope of the call price is $C'(K)=-\text{Prob}(S_T>K)$, a probability with a minus sign, so
          it must lie between $-1$ and $0$.
 
-       Mid prices are noisy at the tick level, and about one strike in four breaks convexity by a
+       Mid prices are noisy at the tick level, and about one strike in five breaks convexity by a
        fraction of a tick. The four methods barely notice. The LP of section 8, however, can hold any
        long or short position, and it would exploit that noise without limit.
 
@@ -321,8 +323,8 @@ def data_md(mo):
          This is the *pool-adjacent-violators* algorithm, about 10 lines of code.
        * Clip the slopes to $[-1,0]$, rebuild the prices from them, and convert back to puts below $K_0$.
 
-       On the 1-week chain no price moves by more than half its bid–ask spread; on the 2-day chain one
-       price of 142 does.
+       On the 2-day chain no price moves by more than half its bid–ask spread; on the 1-week chain one
+       does: the 7,960 call, quoted 0.20/0.25, ends at 0.15.
     6. **Trim flat wings.** Far out-of-the-money options stuck at the minimum tick form a flat price
        curve. A flat curve means zero probability beyond that strike, which contradicts a positive
        price, so those quotes are dropped.
@@ -358,7 +360,7 @@ def pricing(ndtr, np):
 @app.cell(hide_code=True)
 def data(Optional, dataclass, mo, np, pd):
     R_ASSUMED = 0.04
-    SNAPSHOT = mo.notebook_dir() / "data" / "spx_chain_2026-10-09.csv"
+    SNAPSHOT = mo.notebook_dir() / "data" / "spx_chain_2026-10-16.csv"
     chain_raw = pd.read_csv(SNAPSHOT)
 
 
@@ -485,8 +487,8 @@ def data(Optional, dataclass, mo, np, pd):
         return q, table
 
 
-    spx_1w, spx_1w_table = load_spx("2026-10-16", 7)
-    spx_2d, spx_2d_table = load_spx("2026-10-13", 4)
+    spx_1w, spx_1w_table = load_spx("2026-10-23", 7)
+    spx_2d, spx_2d_table = load_spx("2026-10-20", 4)
     return Quotes, spx_1w, spx_1w_table, spx_2d, spx_2d_table
 
 
@@ -523,8 +525,8 @@ def data_view(
         return mo.vstack([facts, fig, mo.ui.table(t.round(4), selection=None, page_size=10, label="Quotes used (forward prices)")])
 
 
-    mo.ui.tabs({"1 week (16-Oct)": chain_summary(spx_1w, spx_1w_table),
-                "2 trading days (13-Oct)": chain_summary(spx_2d, spx_2d_table)})
+    mo.ui.tabs({"1 week (23-Oct)": chain_summary(spx_1w, spx_1w_table),
+                "2 trading days (20-Oct)": chain_summary(spx_2d, spx_2d_table)})
     return
 
 
@@ -543,9 +545,9 @@ def svi_md(mo):
     * **in-range exact**: the integral over the listed strike range $[K_1,K_N]$ only. This is the right
       yardstick for *discretisation* error, the part each method controls, because no method can see
       beyond the last strike.
-    * **full exact**: the integral from 5% to 270% of $F$, which in practice means all strikes. Beyond
+    * **full exact**: the integral from 5% to 272% of $F$, which in practice means all strikes. Beyond
       the quotes it uses the fitted curve's extrapolation. The gap between the two is the
-      **truncation** error: about 2 vol bp at one week. It is the same for every method, and it depends
+      **truncation** error: about 4.5 vol bp at one week. It is the same for every method, and it depends
       on how you believe the smile continues beyond the last quote.
     """),
     mo.accordion({"How the smile is fitted and moved to 2 days (click to open)": mo.md(r"""
@@ -555,12 +557,33 @@ def svi_md(mo):
        variance $\theta(k)=\sigma_{\text{imp}}^2T$ as a function of log-moneyness $k=\ln(K/F)$:
        $$\theta(k)=\alpha+\beta\big[\rho(k-\mu)+\sqrt{(k-\mu)^2+\varsigma^2}\big].$$
        This is a hyperbola: two straight wings joined by a smooth bottom. It has five parameters,
-       with $\rho$ setting the skew. A least-squares fit gets within about 0.04 vol points of the
+       with $\rho$ setting the skew. A least-squares fit reaches an RMS error of about 0.1 vol points against the
        quotes. An `assert` checks that the fitted curve implies a positive probability density
        everywhere (no butterfly arbitrage).
     3. **2 days to expiry:** keep the same smile *in standard-deviation units*,
        $\theta_{T_2}(k)=\tfrac{T_2}{T_1}\,\theta_{T_1}\!\big(k\sqrt{T_1/T_2}\big)$, and the same strike
-       range measured in standard deviations.
+       range measured in standard deviations. Where the formula comes from:
+       * Over a horizon $T$, $\ln(S_T/F)$ has a standard deviation of about $\sigma\sqrt T$. So a strike at
+         log-moneyness $k$ is $z=k/\sqrt T$ standard deviations from the money, counted in units of the
+         annual vol. A 1% move is a big one over 2 days and a small one over a week; $z$ removes that.
+       * "Same smile in standard-deviation units" means: a strike $z$ standard deviations away has the same
+         implied vol at both expiries, $\sigma_{T_2}(z\sqrt{T_2})=\sigma_{T_1}(z\sqrt{T_1})$.
+       * Take a 2-day strike $k$. It sits at $z=k/\sqrt{T_2}$, and the 1-week strike with the same $z$ is
+         $z\sqrt{T_1}=k\sqrt{T_1/T_2}$. Therefore $\sigma_{T_2}(k)=\sigma_{T_1}\big(k\sqrt{T_1/T_2}\big)$.
+       * SVI works in total variance $\theta=\sigma^2T$. Square and multiply by $T_2$:
+         $\theta_{T_2}(k)=\sigma_{T_1}\big(k\sqrt{T_1/T_2}\big)^2\,T_2=\tfrac{T_2}{T_1}\,\theta_{T_1}\big(k\sqrt{T_1/T_2}\big)$.
+       * The result is again an SVI curve. With $c=\sqrt{T_1/T_2}$,
+         $\tfrac{T_2}{T_1}\big[\alpha+\beta\big(\rho(ck-\mu)+\sqrt{(ck-\mu)^2+\varsigma^2}\big)\big]$ has the
+         parameters $\alpha\tfrac{T_2}{T_1}$, $\beta c\tfrac{T_2}{T_1}$, $\rho$, $\mu/c$, $\varsigma/c$ (take $c$
+         out of the bracket). That is the one line in `SviMarket.at_horizon`.
+       * The strike range uses the same map: a 1-week strike at $k_1$ becomes $k_2=k_1\sqrt{T_2/T_1}$, i.e.
+         $K_2=F\,(K_1/F)^{\sqrt{T_2/T_1}}$ (`synthetic_quotes`). From 7 days to 2 the range shrinks by
+         $\sqrt{2/7}\approx0.53$ in log-moneyness.
+
+       What it implies: the at-the-money vol is unchanged ($k=0$), and the skew $d\sigma/dk$ is steeper by
+       $\sqrt{T_1/T_2}\approx1.9$, roughly what short-dated index smiles do (the "skew $\propto1/\sqrt T$"
+       rule of thumb). The wing slopes of $\theta$ shrink by $\sqrt{T_2/T_1}$, so Lee's bound still holds. This
+       is a modelling choice, not a no-arbitrage result: it is exact only for a flat Black–Scholes smile.
 
     Because SVI's wings are straight lines in total variance, implied vol keeps rising far from the
     money. That puts noticeable value beyond the last quoted strike, which is why the truncation is
@@ -965,7 +988,7 @@ def derman(
 
 @app.cell(hide_code=True)
 def corr_md(mo):
-    mo.md(r"""
+    mo.vstack([mo.md(r"""
     ## 5 · Method A2: Derman + the expected convexity correction
 
     Derman's portfolio pays *more* than $f$ between strikes, so its price is too high. The logic in one
@@ -985,13 +1008,47 @@ def corr_md(mo):
     \text{chord}(S)-f(S)=\tfrac12 f''(\xi)\,(S-a)(b-S)\qquad\text{for some }\xi\in[a,b].
     $$
 
-    This is the standard linear-interpolation error. For a parabola it holds exactly with constant
+    This is the standard linear-interpolation error (derived in the box below). For a parabola it holds exactly with constant
     $f''$: the difference of a line and a parabola is a parabola that vanishes at $a$ and $b$, so it must be
     $\text{const}\times(S-a)(b-S)$, and comparing second derivatives gives the constant $\tfrac12f''$.
     Over a small gap $f''$ hardly changes, so use $f''(\bar K)=\frac{2}{T\bar K^2}$ at the mid-gap $\bar K$:
     the error is a little arch, zero at the strikes and largest in the middle, where it equals
     $\frac{h^2}{4T\bar K^2}$.
+    """),
+    mo.accordion({"Deriving the linear-interpolation error (click to open)": mo.md(r"""
+    **Claim.** Let $f$ be twice differentiable on $[a,b]$ and let $\ell$ be the chord through
+    $\big(a,f(a)\big)$ and $\big(b,f(b)\big)$. For every $S\in[a,b]$ there is a $\xi\in[a,b]$ with
+    $$\ell(S)-f(S)=\tfrac12f''(\xi)\,(S-a)(b-S).$$
 
+    **Proof: Rolle's theorem, twice.** At $S=a$ and $S=b$ both sides are zero. Fix $S$ strictly inside
+    the gap. Then $(S-a)(b-S)>0$, so there is a number $M$ with $\ell(S)-f(S)=M\,(S-a)(b-S)$. We show
+    that $M=\tfrac12f''(\xi)$. Define the helper function
+    $$\varphi(t)=\ell(t)-f(t)-M\,(t-a)(b-t),\qquad t\in[a,b].$$
+
+    1. **Three zeros.** $\varphi(a)=\varphi(b)=0$, because the chord meets $f$ at both ends and the last
+       term vanishes there. $\varphi(S)=0$ by the choice of $M$. So $\varphi$ vanishes at $a<S<b$.
+    2. **Rolle on $\varphi$.** A smooth function that takes the same value at two points has zero
+       slope somewhere between them. So $\varphi'$ has a zero $\eta_1\in(a,S)$ and a zero $\eta_2\in(S,b)$.
+    3. **Rolle on $\varphi'$.** $\varphi'(\eta_1)=\varphi'(\eta_2)=0$, so $\varphi''(\xi)=0$ for some
+       $\xi\in(\eta_1,\eta_2)\subset(a,b)$.
+    4. **Compute $\varphi''$.** A straight line has $\ell''=0$. And $(t-a)(b-t)=-t^2+(a+b)t-ab$ has second
+       derivative $-2$. So $\varphi''(t)=-f''(t)+2M$.
+    5. **Conclude.** $\varphi''(\xi)=0$ gives $M=\tfrac12f''(\xi)$. $\blacksquare$
+
+    **Reading the result.**
+
+    * *Sign.* For a convex $f$ ($f''>0$; for the log contract $f''=\frac2{TK^2}$) the right side is
+      positive strictly inside the gap: the chord lies above the curve, so Derman over-pays
+      everywhere between strikes and never under-pays.
+    * *Size.* $(S-a)(b-S)$ is largest at the midpoint, where it equals $\frac{h^2}4$. So the error is at
+      most $\frac{h^2}{8}\max f''$, and it grows with the square of the gap.
+    * *Why "for some $\xi$".* The point $\xi$ depends on $S$ and is not known. That is why step (a) freezes
+      $f''$ at the mid-gap value. Over a 5-point gap $f''=\frac2{TK^2}$ changes by about 0.1%.
+    * *Where it comes from.* It is the $n=1$ case of the polynomial interpolation error found in numerical
+      analysis textbooks: interpolating at $n+1$ points leaves
+      $\frac{f^{(n+1)}(\xi)}{(n+1)!}\prod_j(S-x_j)$, up to sign. The same Rolle argument proves it for any $n$.
+    """)}),
+    mo.md(r"""
     **(b) The average error over the gap.** If $S_T$ lands in the gap, it is roughly equally likely
     to be anywhere in it (the gap is much narrower than the distribution). "Equally likely anywhere in
     $[a,b]$" means a uniform density $\frac1h$ on the gap, so the expected value of $(S-a)(b-S)$ given
@@ -1050,7 +1107,7 @@ def corr_md(mo):
     $0.002$ vol points at an 11% vol. The correction is small on a clean 5-point grid. It grows with
     $h^2$, so it matters where the spacing is wide. It also grows with $1/T$; part of that is just
     annualisation, since the same price error is divided by a smaller $T$.
-    """)
+    """)])
     return
 
 
@@ -1350,9 +1407,9 @@ def lp_md(mo):
     * *Which test prices?* For the upper bound the strikes plus the two ends are enough: between
       two kinks the portfolio is a straight line, and a straight line that is above a convex curve at
       both ends is above it in between. The lower bound needs a dense grid, because a convex curve can
-      dip below a line between two points. We use the strikes plus about 2,000 log-spaced points.
+      dip below a line between two points. We use the strikes, about 2,000 log-spaced points, and extra points inside every strike gap, at most $10^{-4}F$ (under one index point) apart.
     * *A support range $[S_{lo},S_{hi}]$ is required.* $-\ln S\to\infty$ as $S\to0$, and no finite set
-      of options can stay above that. So we assume the index ends between $S_{lo}=0.5F$ and
+      of options can stay above that. So we assume the index ends between $S_{lo}=0.4F$ and
       $S_{hi}=1.5F$, which is generous for one week. The choice matters in both directions:
       * a wider range makes the upper bound larger, without limit as $S_{lo}\to0$;
       * a range that is too narrow contradicts the quotes. Far out-of-the-money options have positive
@@ -1360,7 +1417,9 @@ def lp_md(mo):
         "unbounded", which is an arbitrage relative to the assumption, and the notebook stops with an
         error.
 
-      On the 1-week chains, $[0.75F, 1.1F]$ already fails.
+      On the real 1-week chain, $[0.5F, 1.5F]$ already fails: the deepest put (strike 4,400, 43% below $F$) still
+      costs 0.14 points, which needs more left-tail probability than a floor at $0.5F$ leaves room for. That is why
+      the lower end is $0.4F$. The 2-day chain passes $[0.7F, 1.2F]$ and fails $[0.75F, 1.1F]$.
 
     **What the optimiser finds** (you will see it in the payoff and weights views):
 
@@ -1371,7 +1430,8 @@ def lp_md(mo):
       strikes it follows $L$ much more closely than Derman's portfolio does, while staying below
       it. Because neighbouring tangents must meet exactly at
       a strike, the touch points alternate left and right, and the weights zig-zag. On an uneven chain
-      the zig-zag becomes large long/short pairs.
+      the zig-zag is strong: at the money, weights alternate around Derman's. In the wings almost every other option is
+      left out, and at the outermost strikes there are large long/short pairs (see "Why the LP lower weights zig-zag" below).
     """),
     mo.accordion({"Why is this still an LP when the target is a logarithm? (click to open)": mo.md(r"""
     "Linear" in *linear programming* refers to the **unknowns**, not to $S$. The unknowns are the
@@ -1401,9 +1461,73 @@ def lp_md(mo):
       Between neighbouring kinks the portfolio is a straight line and $L$ is convex, so a line that is
       above $L$ at both ends is above it in between. The grid enforces the constraint everywhere.
     * **Lower bound: a tiny violation is possible.** There the portfolio must stay *below* a convex
-      curve, and a line can poke slightly above $L$ between two test prices. With about 2,000
-      log-spaced points (spacing about 0.05% of $F$, or 4 index points), any such violation, and its effect on the
-      bound, is negligible.
+      curve, and a line can poke slightly above $L$ between two test prices. The 2,000
+      log-spaced points are about 5 index points apart, which is no finer than a 5-point strike gap, so on a
+      5-point chain a tangent could rise noticeably above $L$ between two of them. The extra test prices
+      inside every gap (under one index point apart) keep any such violation negligible, also in the wide gaps of a real
+      chain, where the log grid is much coarser than the gap.
+    """),
+    "Why the LP lower weights zig-zag (click to open)": mo.md(r"""
+    **One gap.** Over a short gap $[K_i,K_{i+1}]$ of width $h_i$, $L$ is very nearly a parabola with
+    curvature $f''=\frac2{TK^2}$; write $c=\tfrac12f''$. A straight line below $L$ on the gap sits
+    $d_i$ and $d_{i+1}$ below $L$ at the two strikes. If it touches $L$ at a point $t$, it is the tangent
+    there, and $d_i=c\,(t-K_i)^2$, $d_{i+1}=c\,(K_{i+1}-t)^2$. Take square roots and add:
+    $$\sqrt{d_i}+\sqrt{d_{i+1}}=\sqrt c\,h_i\quad\text{if the line touches},\qquad>\sqrt c\,h_i\quad\text{if it stays strictly below}.$$
+    The second case holds because such a line is a tangent shifted down, so both deficits are larger.
+
+    **The whole chain.** The portfolio's payoff is fixed by its values at the strikes, so choosing
+    LP lower means choosing the deficits $d_i$. Its price is roughly the price of $L$ minus
+    $\sum_i\pi_i d_i$, where $\pi_i$ is about the probability of ending near $K_i$. So the LP minimises
+    $\sum_i\pi_id_i$ subject to $\sqrt{d_i}+\sqrt{d_{i+1}}\ge\sqrt c\,h_i$ on every gap.
+
+    **The free direction.** On an evenly spaced stretch the obvious solution is the mid-gap tangents:
+    $\sqrt{d_i}=\tfrac12\sqrt c\,h$, i.e. $d_i=\tfrac{h^2f''}8$ at every strike. But adding
+    $+\varepsilon,-\varepsilon,+\varepsilon,\dots$ to the $\sqrt{d_i}$ leaves every gap's sum unchanged, so
+    every line still touches. Inside the even stretch nothing pins $\varepsilon$ down: the price changes
+    only at second order, by about $\sum_i\pi_i\varepsilon^2$. It is fixed where the chain is *not* even,
+    at the jumps in spacing and at the two ends, and from there it carries inward undamped. On the
+    2-day SPX chain at the money the mid-gap value would be 0.097 variance points at every strike.
+    The LP has 0.24, 0.016, 0.24, 0.016, … instead. Both patterns give the same sum of square roots,
+    $2\sqrt{0.097}\approx\sqrt{0.24}+\sqrt{0.016}\approx0.62$. In a few gaps the line does not touch, and
+    the pattern changes phase (0.16, 0.05, …).
+
+    **From deficits to weights.** The tangents on either side of $K_i$ touch at $K_i\pm\sqrt{d_i/c}$. So
+    the change of slope at $K_i$, which is the option weight, is
+    $$w_i\approx f''\cdot2\sqrt{d_i/c}\;\propto\;\sqrt{d_i}.$$
+    Derman's weight $f''\bar h_i$ is the mid-gap case. LP lower's weights therefore alternate around
+    Derman's:
+    * At the money on the 2-day chain they are $2.4\times10^{-5}$ and $0.7\times10^{-5}$, against
+      Derman's $1.57\times10^{-5}$. Each pair holds about two of Derman's.
+    * In the 25-point wings the alternation is almost complete: $1.8\times10^{-4}$, then
+      $1.4\times10^{-6}$, against Derman's $1.06\times10^{-4}$. The portfolio effectively uses every
+      other strike, as if the chain were 50 points apart there.
+
+    **Long/short pairs.** A chain of tangents never has a negative weight, because the slope of a
+    convex curve only increases. Short positions appear only where a line does *not* touch, mostly at the
+    outermost strikes. There the LP bends the payoff to follow $L$ beyond the last quote. On the 2-day
+    chain:
+    * $+3.8\times10^{-3}$ at 5,800 next to $-5.7\times10^{-4}$ at 6,000 (Derman: 0 and $7.7\times10^{-4}$);
+    * $+1.4\times10^{-3}$ at 7,890 next to $-1.2\times10^{-3}$ at 7,885 (Derman: $1.5\times10^{-5}$ each).
+
+    The same free direction (alternating $+,-,+,\dots$) is what makes the walk-outward recursion of
+    Appendix A zig-zag.
+    """),
+    "Where this LP comes from: references (click to open)": mo.md(r"""
+    Finding the cheapest static portfolio of traded options that stays above a payoff is a classical problem, and the LP follows straight from the definition. The references relevant to this section:
+
+    * **Bertsimas & Popescu**, *On the relation between option and stock prices: a convex optimization
+      approach*, Operations Research 50(2), 358–374, 2002. Given observed option prices, it derives the best
+      possible bounds on the price of another payoff on the same asset by linear optimisation and duality.
+      The dual of our LP is their point of view: among all distributions of $S_T$ on $[S_{lo},S_{hi}]$ that
+      reprice the quoted options, take the largest and the smallest $\mathbb E[L(S_T)]$.
+    * **Davis, Obłój & Raval**, *Arbitrage bounds for prices of weighted variance swaps*, Mathematical
+      Finance 24(4), 821–854, 2014 ([arXiv:1001.2678](https://arxiv.org/abs/1001.2678)).  model-free bounds on (weighted) variance swaps when only finitely many co-maturing options trade, with the super- and sub-replicating portfolios. Their lower bound is a semi-infinite
+      LP, like ours. They find that market variance-swap quotes sit surprisingly close to the model-free
+      lower bound. Our LP is the static, European part of that problem: bounds on the log contract alone.
+
+    For the wider theory of model-independent bounds, see Hobson's survey *The Skorokhod embedding
+    problem and model-independent bounds for option prices* (Paris–Princeton Lectures on Mathematical
+    Finance, 2011).
     """)})])
     return
 
@@ -1443,8 +1567,19 @@ def lp_toy(log_payoff, mo, np, pd):
 
 
 @app.cell
-def lp(Portfolio, demo, derman, linprog, log_payoff, mo, np, vol_pts):
-    LP_SUPPORT = (0.5, 1.5)    # the index is assumed to end between 50% and 150% of the forward
+def lp(
+    Portfolio,
+    SviMarket,
+    demo,
+    derman,
+    linprog,
+    log_payoff,
+    mo,
+    np,
+    svi_1w,
+    vol_pts,
+):
+    LP_SUPPORT = (0.4, 1.5)    # the index is assumed to end between 40% and 150% of the forward
 
 
     def lp_bounds(q, S_lo, S_hi, n_grid=2000):
@@ -1453,8 +1588,12 @@ def lp(Portfolio, demo, derman, linprog, log_payoff, mo, np, vol_pts):
         Kp, Kc = q.Kp, q.Kc[1:]                         # calls strictly above K0 (call at K0 = put + fwd + bond)
         P, C = q.Pp, q.Cc[1:]
 
-        # test prices: all strikes, the two support ends, and a dense log-spaced grid in between
-        S = np.unique(np.r_[np.geomspace(S_lo, S_hi, n_grid), q.K, S_lo, S_hi])
+        # test prices: all strikes, the two support ends, a dense log-spaced grid, and points inside every strike gap
+        # at most 1e-4 F apart (the lower bound needs them: the log grid alone leaves ~1 point per 5-pt gap and
+        # lets a tangent poke above L inside the wide gaps)
+        parts = np.maximum(np.ceil(np.diff(q.K) / (1e-4 * q.F)).astype(int), 1)
+        inside = np.concatenate([a + (b - a) * np.arange(1, m) / m for a, b, m in zip(q.K[:-1], q.K[1:], parts)])
+        S = np.unique(np.r_[np.geomspace(S_lo, S_hi, n_grid), q.K, inside, S_lo, S_hi])
         S = S[(S >= S_lo) & (S <= S_hi)]
         target = log_payoff(S, q.F, q.T)
 
@@ -1479,14 +1618,18 @@ def lp(Portfolio, demo, derman, linprog, log_payoff, mo, np, vol_pts):
 
 
     _up, _lo = lp_bounds(demo, LP_SUPPORT[0] * demo.F, LP_SUPPORT[1] * demo.F)
-    assert _lo.kvar <= demo.truth <= _up.kvar                                         # brackets the full exact value
+    # exact value of the log contract with strikes cut off at the support ends: the fitted smile itself puts a
+    # little probability beyond the support, which the assumption rules out, so compare on the same range
+    _exact = SviMarket(demo.F, svi_1w.T, svi_1w.params).at_horizon(demo.T).exact_kvar(LP_SUPPORT[0] * demo.F, LP_SUPPORT[1] * demo.F)
+    assert _lo.kvar <= _exact <= _up.kvar
     _d = derman(demo)
     assert np.allclose(_up.wp[1:-1], _d.wp[1:-1], rtol=5e-3)        # interior puts = Derman's chords (to solver tolerance)
     assert np.allclose(_up.wc[:-1], _d.wc[1:-1], rtol=5e-3)         # interior calls
     assert np.isclose(_up.wp[-1], _d.wp[-1] + _d.wc[0], rtol=5e-3)  # at K0: LP's put = Derman's put + call (parity)
-    mo.md(f"✅ On the 5-pt synthetic chain with support [0.5F, 1.5F] the bounds are "
-          f"[{vol_pts(_lo.kvar):.4f}, {vol_pts(_up.kvar):.4f}] vol pts and contain the exact "
-          f"{vol_pts(demo.truth):.4f}. Inside the strike range the upper portfolio holds exactly Derman's options. "
+    mo.md(f"✅ On the 5-pt synthetic chain with support [{LP_SUPPORT[0]:g}F, {LP_SUPPORT[1]:g}F] the bounds are "
+          f"[{vol_pts(_lo.kvar):.4f}, {vol_pts(_up.kvar):.4f}] vol pts and contain the exact value on that range, "
+          f"{vol_pts(_exact):.4f} (the full SVI value {vol_pts(demo.truth):.4f} is a little higher, because the fitted "
+          f"smile puts some probability below {LP_SUPPORT[0]:g}F). Inside the strike range the upper portfolio holds exactly Derman's options. "
           f"At $K_0$ it holds one put in place of Derman's put + call, which is the same thing by parity.")
     return LP_SUPPORT, lp_bounds
 
@@ -1502,7 +1645,9 @@ def controls_md(mo):
     * **Synthetic** markets have a known exact answer. You can change the strike spacing and slide
       the forward through a strike gap.
     * **SPX** markets are the real Yahoo chains from section 2.
-    * The LP bounds always assume the index ends between $0.5F$ and $1.5F$ (section 8).
+    * The two "2-day" markets differ: the synthetic one has $T=2/365$, while the SPX one expires in two trading days,
+      which is four calendar days ($T=4/365$). Their errors are not directly comparable.
+    * The LP bounds always assume the index ends between $0.4F$ and $1.5F$ (section 8).
     """)
     return
 
@@ -1512,8 +1657,8 @@ def controls(mo, spx_1w, spx_2d):
     DATASETS = {
         "Synthetic · 1 week (exact answer known)": ("synthetic", 7 / 365),
         "Synthetic · 2 days (exact answer known)": ("synthetic", 2 / 365),
-        "SPX · 1 week (16-Oct)": ("spx", spx_1w),
-        "SPX · 2 trading days (13-Oct)": ("spx", spx_2d),
+        "SPX · 1 week (23-Oct)": ("spx", spx_1w),
+        "SPX · 2 trading days (20-Oct)": ("spx", spx_2d),
     }
     dataset_ui = mo.ui.dropdown(list(DATASETS), value="Synthetic · 1 week (exact answer known)", label="Market")
     step_ui = mo.ui.dropdown(["5", "10", "25", "50", "100"], value="5", label="Synthetic strike step (pts)")
@@ -1590,6 +1735,30 @@ def payoff_md(mo):
       exact payoff lies inside it by construction, and the band's width shows how much room the
       listed strikes leave.
 
+    **Why Derman + correction can dip below LP lower.** The band bounds the *exact* payoff, not the other
+    portfolios. Derman + correction is Derman's portfolio minus a constant $c$, the probability-weighted
+    average over-payment of the chords. Derman touches $f$ at every strike, so the corrected line sits
+    exactly $c$ below $f$ there. Whether that is inside the band depends on how far below $f$ LP lower sits
+    at the same strike.
+
+    * *Even grid (synthetic markets).* On a gap of width $h$ the chord arches above $f$ by $\tfrac{h^2f''}{12}$
+      on average, so $c\approx\tfrac{h^2f''}{12}$. LP lower's tangents touch $f$ in the middle of each gap and
+      meet at the strikes, $\tfrac12(h/2)^2f''=\tfrac{h^2f''}{8}$ below $f$. Since $\tfrac18>\tfrac1{12}$, the
+      corrected line stays inside the band, with a margin of about $\tfrac{h^2f''}{24}\approx c/2$. At 2 days
+      with 5-point strikes: $c=0.13$ variance points, and LP lower is $0.19$ below $f$ at every strike.
+    * *Uneven grid (SPX chains).* Neighbouring tangents must still meet exactly at a strike. Once the spacing
+      jumps (5 → 10 → 25 → … → 200 points in the wings), the touch points move off the mid-gaps and alternate
+      left and right, all the way into the 5-point region near the money. Where a tangent touches $f$ close to a
+      strike, LP lower is almost on $f$ there: on the 2-day chain it is 0.24, 0.016, 0.24, 0.16, 0.05, …
+      variance points below $f$ at successive strikes around $K_0$. On top of that, $c$ is larger than the local
+      chords justify (0.19 instead of about 0.06). It is an average over *all* gaps, and the over-payment grows
+      like $h^2$, so six 50–200-point wing gaps, with only 0.2% probability between them, supply 61% of it.
+      The corrected line therefore dips below LP lower at alternate strikes, by up to about 0.18 variance
+      points. It would dip even with a purely local $c$, wherever LP lower nearly touches $f$.
+
+    This is not a replication error. The corrected portfolio deliberately pays a little less than $f$ near the
+    money and more inside the wide wing gaps, so that its probability-weighted error is zero.
+
     Try a 25- or 50-point synthetic step to make the chords visible, and zoom out to see the tails.
     """)
     return
@@ -1597,7 +1766,8 @@ def payoff_md(mo):
 
 @app.cell(hide_code=True)
 def payoff_ctl(mo):
-    zoom_ui = mo.ui.dropdown(["±6 strikes around K₀", "±3 standard deviations", "Whole strike range", "LP support"],
+    zoom_ui = mo.ui.dropdown(["±6 strikes around K₀", "±10 strikes around K₀", "±2 standard deviations", "Whole strike range",
+                              "LP support"],
                              value="±6 strikes around K₀", label="Zoom")
     zoom_ui
     return (zoom_ui,)
@@ -1622,11 +1792,12 @@ def payoff_chart(
 ):
     def payoff_range(q, ports, zoom):
         i0 = int(np.searchsorted(q.K, q.K0))
-        if zoom.startswith("±6"):
-            return q.K[max(i0 - 6, 0)], q.K[min(i0 + 7, q.K.size - 1)]
-        if zoom.startswith("±3"):
+        if zoom.endswith("strikes around K₀"):
+            n = int(zoom[1:].split()[0])
+            return q.K[max(i0 - n, 0)], q.K[min(i0 + n + 1, q.K.size - 1)]
+        if zoom.startswith("±2"):
             sd = q.F * np.sqrt(ports["Derman"].kvar * q.T)
-            return q.F - 3 * sd, q.F + 3 * sd
+            return q.F - 2 * sd, q.F + 2 * sd
         if zoom.startswith("Whole"):
             pad = 0.03 * (q.K[-1] - q.K[0])
             return q.K[0] - pad, q.K[-1] + pad
@@ -1696,13 +1867,39 @@ def fair_md(mo):
       contradiction. The methods' portfolios stop curving at the last strike, while the LP lower
       portfolio uses large positions in the outermost options to keep following $L$ beyond them,
       without ever paying more than $L$. So, provided the index ends inside the support
-      $[0.5F,1.5F]$, *every* model consistent with the quotes has more variance than a strip that
-      simply stops. That missing part is the truncation. It costs about 2 bp here, ten times the
-      discretisation error.
-    * On the **real SPX chains** the methods spread out more. The 1-week Yahoo chain has 10–55-point
-      holes near the money, so the convexity correction is about 6 bp. On the 2-day chain, Derman and
-      VIX differ by about 4 bp because of the coarse 25-point wing spacing and their different
-      treatment of the outermost strikes.
+      $[0.4F,1.5F]$, *every* model consistent with the quotes has more variance than a strip that
+      simply stops. That missing part is the truncation. It costs about 4 bp here, an order of magnitude or more above
+      the discretisation error (0.07 bp at 1 week, 0.3 bp at 2 days). The same holds on the SPX chains.
+    * On the **real SPX chains** the methods spread out more, because of the coarse wings (25 to 400 points).
+      The convexity correction is about 0.5 bp on both chains (0.1–0.3 bp on the synthetic ones). VIX sits
+      7 bp above Derman at 1 week and 5 bp at 2 days, almost all of it from the single outermost put (strike
+      4,400 and 5,800): VIX holds a full $\Delta K$ there and Derman nothing.
+
+    **How the picture depends on the strike step.** The band is not fixed: it moves with the spacing. On the
+    synthetic 1-week market with $F$ mid-gap, in vol bp relative to the in-range exact value (full truncation
+    about 4.5 bp at every step):
+
+    | step (pts) | Derman | VIX | Derman + correction | LP lower | LP upper |
+    |---|---|---|---|---|---|
+    | 5 | +0.07 | +0.12 | −0.03 | +2.13 | +9.3 |
+    | 10 | +0.33 | +0.43 | −0.05 | +1.96 | +10.1 |
+    | 20 | +1.40 | +1.63 | −0.11 | +1.45 | +12.1 |
+    | 25 | +2.23 | +2.52 | −0.14 | +0.94 | +12.9 |
+    | 50 | +9.08 | +9.82 | −0.37 | −2.44 | +22.9 |
+
+    Two effects pull in opposite directions:
+
+    * LP lower ≈ in-range exact + the part of the tail it recovers with its outermost options (about 2 bp)
+      − the gap error of its tangents, which sit *below* $f$.
+    * Derman and VIX ≈ in-range exact + the gap error of their chords, which sit *above* $f$.
+
+    Both gap errors grow like $h^2$, the tangents' at about half the rate of the chords' (the midpoint rule
+    against the trapezoid rule). Up to about 20-point strikes the recovered tail wins, so every method sits
+    below the band. That is the truncation showing through, not a failure of the methods. Beyond that, the
+    gap errors take over. Derman and VIX re-enter the band first. Derman + correction has no chord error left,
+    so it re-enters only once LP lower itself falls below the in-range value, between 25 and 50 points. Being
+    *inside* the band at 50 points does not make a method more accurate; it only means the band has become
+    too wide to tell.
     """)
     return
 
@@ -1799,8 +1996,9 @@ def weights_md(mo):
 
     * **A2 = A and B2 = B, position for position.** The corrections change only the cash (bond) line.
     * **Inside the chain**, Derman, VIX and LP upper hold almost the same options (ratio ≈ 1). This holds
-      even where the spacing jumps: next to a 95-point hole in the real chain, VIX's
-      $\Delta K=\frac{K_{i+1}-K_{i-1}}2$ and Derman's slope change agree to within 1%.
+      even where the spacing jumps: where it halves from 200 to 100 points on the real 1-week chain, VIX's
+      $\Delta K=\frac{K_{i+1}-K_{i-1}}2$ and Derman's slope change agree to within 1.3% (3% at the second
+      strike, next to the 400-point gap at the edge).
     * **At the edges they really disagree.** Derman holds *nothing* at the outermost strikes. VIX holds a
       full $\Delta K$ there. LP upper holds a *large* position: tail insurance that keeps its payoff
       above $L$ out to $S_{lo}$ and $S_{hi}$. Together with $K_0$ (cash and forward), these are the only
@@ -2076,9 +2274,10 @@ def sweep_note(
     * **Chord over-pricing.** Derman's (and VIX's) error reaches 1 bp at gaps of about
       **{_first_above('Derman', '2 days')}** of the forward at 2 days and **{_first_above('Derman', '1 week')}** at 1 week.
       The SPX 25-point wing spacing already exceeds both. The **convexity correction cuts the error by a factor of
-      10–100**, as long as the gap is smaller than about one standard deviation of $S_T$ (here {_sd('2 days'):.1%} of $F$ at
-      2 days, {_sd('1 week'):.1%} at 1 week). Beyond that, the assumption that $S_T$ is spread evenly within a gap fails
-      and the correction stops working.
+      roughly 10 to 300** (less than 10 only at the very smallest gaps at 1 week), until the gap reaches about two standard
+      deviations of $S_T$ (one standard deviation is {_sd('2 days'):.1%} of $F$ at 2 days, {_sd('1 week'):.1%} at 1 week).
+      Beyond that, the assumption that $S_T$ is spread evenly within a gap fails and the correction degrades quickly, to
+      about 10× at 2.5 standard deviations.
     * **The VIX offset approximation**, in closed form $\approx\frac{{2x^3}}{{3T}}$, only reaches 1 bp once the gap exceeds
       **{_offset_threshold(SWEEP_T['2 days']):.2%}** of the forward at 2 days and **{_offset_threshold(SWEEP_T['1 week']):.2%}**
       at 1 week, even with $F$ in the worst spot. That is roughly ten times the 5-point SPX gap, but well inside the 2–5%
@@ -2172,19 +2371,22 @@ def conclusions(LP_SUPPORT, MARKETS, mo, vol_bp):
     stocks. Using the exact term costs nothing, so there is no reason not to.
 
     **3. Truncation dominates.** The variance beyond the listed strikes is
-    {_bp(_q1.truth, _q1.truth_in_range)} at 1 week, ten times the discretisation error at 5-point spacing.
+    {_bp(_q1.truth, _q1.truth_in_range)} at 1 week, {vol_bp(_q1.truth, _q1.truth_in_range) / vol_bp(_p1['Derman'].kvar, _q1.truth_in_range):.0f} times Derman's discretisation error at 5-point spacing.
     The LP lower bound shows this without a model: if the index ends inside the LP support
     $[{LP_SUPPORT[0]:g}F,{LP_SUPPORT[1]:g}F]$, every model that fits the quotes gives more variance than a strip
     that simply stops at the last strike.
 
-    **4. The real chain has holes, and that is where the correction earns its keep.** On the 1-week
-    Yahoo chain (gaps of up to 55 points near the money) the correction is
-    {vol_bp(_ps1['Derman'].kvar, _ps1['Derman + correction'].kvar):.1f} bp. On the 2-day chain,
-    Derman and VIX differ by {vol_bp(_ps2['VIX'].kvar, _ps2['Derman'].kvar):.1f} bp, mostly from how
-    they treat the outermost strikes.
+    **4. On the real chains the wings, not the money, set the differences.** Near the money the Yahoo
+    strikes are 5 points apart, so the convexity correction is only
+    {vol_bp(_ps1['Derman'].kvar, _ps1['Derman + correction'].kvar):.1f} bp at 1 week and
+    {vol_bp(_ps2['Derman'].kvar, _ps2['Derman + correction'].kvar):.1f} bp at 2 days (it grows with the square of
+    the gap, section 10). Derman and VIX differ by {vol_bp(_ps1['VIX'].kvar, _ps1['Derman'].kvar):.1f} and
+    {vol_bp(_ps2['VIX'].kvar, _ps2['Derman'].kvar):.1f} bp, almost entirely from how they treat the single
+    outermost put.
 
     **5. What you trade is almost the same across methods, and the LP is for prices, not hedges.**
-    Inside the chain, Derman, VIX and the LP upper portfolio hold the same options to within 1%. They differ
+    Inside the chain, Derman, VIX and the LP upper portfolio hold the same options to within about 1% (3% at
+    worst, next to the widest wing gaps). They differ
     only at the two outermost strikes (Derman nothing, VIX a full $\Delta K$, LP upper a large tail
     position) and at $K_0$ (cash and forward). The corrections A2 and B2 never change a position, only the
     price. The LP lower portfolio's weights zig-zag wildly on an uneven chain: its price is a valid bound,
@@ -2251,12 +2453,37 @@ def appx_md(mo):
       a closer fit, but more trading.
 
     In numpy this is one stacked linear system, $\begin{bmatrix}\sqrt{p}\,A\\\sqrt\lambda\,D\end{bmatrix}\delta\approx\begin{bmatrix}\sqrt{p}\,e\\0\end{bmatrix}$,
-    solved by `np.linalg.lstsq`. Each row of $A$ has two entries of $\frac12$ (one gap's average), and
-    each row of $D$ has three entries (a change of slope).
+    solved by `np.linalg.lstsq`. Why this is the same problem:
+
+    * `np.linalg.lstsq(M, b)` returns the $\delta$ that minimises $\lVert M\delta-b\rVert^2$, the sum of
+      the squared entries of $M\delta-b$. So we only need an $M$ and a $b$ whose rows reproduce the two
+      sums above, one residual per term.
+    * **Fit rows.** Row $g$ of $A$ has $\frac12$ in columns $i$ and $i+1$, so $(A\delta)_g=\frac{\delta_i+\delta_{i+1}}2$,
+      the gap's average lowering. Multiply row $g$ of $A$ and entry $g$ of $e$ by $\sqrt{p_g}$ ($\sqrt p$
+      means each row is scaled by its own $\sqrt{p_g}$). The residual becomes
+      $\sqrt{p_g}\big((A\delta)_g-e_g\big)$, and its square is $p_g\big(\tfrac{\delta_i+\delta_{i+1}}2-e_g\big)^2$.
+      The weights enter as square roots because least squares squares them back.
+    * **Penalty rows.** The slope of $\delta$ on gap $i$ is $\frac{\delta_{i+1}-\delta_i}{h_i}$. The change of slope at
+      $K_i$ is $\frac{\delta_{i-1}}{h_{i-1}}-\delta_i\big(\frac1{h_{i-1}}+\frac1{h_i}\big)+\frac{\delta_{i+1}}{h_i}$. Times
+      $\bar h_i=\frac{h_{i-1}+h_i}2$, these three coefficients are row $i$ of $D$; on an even grid they are
+      the familiar second difference $1,-2,1$. The target is 0 and the scale $\sqrt\lambda$, so the squared
+      residual is $\lambda(\Delta s_i\bar h_i)^2$.
+    * **Stacking** puts both lists of residuals into one vector, so
+      $\lVert M\delta-b\rVert^2=\sum_gp_g(\cdot)^2+\lambda\sum_i(\cdot)^2$, exactly the objective. With $n$
+      strikes, $A$ is $(n-1)\times n$, $D$ is $(n-2)\times n$, and $M$ is $(2n-3)\times n$: more equations than
+      unknowns, solved in the least-squares sense.
+    * **Why the penalty is needed.** $A$ alone has $n-1$ rows for $n$ unknowns, so one direction is free:
+      the alternating vector $(+1,-1,+1,\dots)$ has zero average on every gap, $A\delta=0$. That is the
+      zig-zag of the walk-outward recursion, and of the LP lower weights in section 8. Its slope changes
+      sign at every strike, so $D$ penalises it heavily, and any $\lambda>0$ makes the answer unique.
+    * **Equivalently,** the solution satisfies the normal equations
+      $(A^\top PA+\lambda D^\top D)\,\delta=A^\top Pe$ with $P=\operatorname{diag}(p)$. Solving the stacked
+      system directly is numerically safer than forming them. The code floors $p$ at $10^{-12}$ before
+      taking the square root.
 
     **How we test it.** A real chain has no exact answer, and an even synthetic grid has no holes. So we
-    use the **SVI market on the real SPX strike layout**: every listed strike of the Yahoo chain, holes
-    and wide wings included, but priced from the fitted smile, so the exact answer is known.
+    use the **SVI market on the real SPX strike layout**: every listed strike of the Yahoo chain, wide
+    wings included, but priced from the fitted smile, so the exact answer is known.
     """)
     return
 
@@ -2517,21 +2744,26 @@ def appx_verdict(
     1. **Walking outward gap by gap is unusable.** The weights move by up to
        {_n1['largest weight change']:,.0%} on the 1-week layout ({_n1['short options']} short options) and
        {_n2['largest weight change']:,.0%} on the 2-day one.
-    2. **Probability weights are essential.** With equal gap weights the wide wing gaps dominate the fit,
-       and {_e1[_k]:.2f} bp of over-payment is left uncorrected at 1 week.
+    2. **Probability weights keep the price honest and the trades small.** With equal gap weights the wide wing
+       gaps dominate the fit: it over-corrects the price by {-_e1[_k]:.2f} bp at 1 week (against
+       {-_l1[_k]:.2f} bp with probability weights), and the weights move by up to
+       {_e1['largest weight change']:.0%} (against {_l1['largest weight change']:.1%}).
     3. **For the price, least squares gains nothing over A2.** What is left after correcting is
        {_l1[_k]:+.3f} bp vs A2's {_a1[_k]:+.3f} bp at 1 week, and {_l2[_k]:+.3f} vs {_a2[_k]:+.3f} bp at 2 days. Both are
-       far below the noise in real quotes: in a side test that perturbed every quote by up to ±0.1 points
-       (200 random draws), either answer moved by about 1.3–1.5 bp (standard deviation).
-    4. **For the hedge, it helps a little.** The payoff mismatch falls from {_a1[_r]:.1f} to {_l1[_r]:.1f} bp
+       far below the noise in real quotes: in a side test, run outside this notebook, that perturbed every quote by up to
+       ±0.1 points (40 random draws), the fair variance of either answer moved by about 5 bp at 1 week and 3 bp at
+       2 days (standard deviation), almost all of it from the sparse wing quotes (perturbing only strikes within 5%
+       of $F$ gave about 0.5 bp).
+    4. **For the hedge, it helps.** The payoff mismatch falls from {_a1[_r]:.1f} to {_l1[_r]:.1f} bp
        at 1 week and from {_a2[_r]:.1f} to {_l2[_r]:.1f} bp at 2 days. The best any weights can do, knowing the
        true density, is {_o1[_r]:.1f} and {_o2[_r]:.1f} bp, but those weights change by up to
        {_o1['largest weight change']:,.0%} with {_o1['short options']} short options.
     5. **The cost is in the positions.** At λ = 0.1 the largest change is
        {_l1['largest weight change']:.0%}, and 95% of strikes move less than {_l1['95th pct weight change']:.0%}. The big
-       changes sit **near the money**, around places where a strike is missing from the 5-point grid (10- or
-       15-point gaps), not at the wide wing holes: the probability weights make the fit care most where
-       $S_T$ is likely to end. These positions also inherit the noise in the quote-implied probabilities.
+       changes sit **where the spacing steps up from 5 to 25–50 points** (around 6,050–6,350 at 1 week and
+       6,525–6,675 at 2 days), not near the money and not at the widest outer gaps: the probability weights make
+       the fit care most where $S_T$ is likely to end. These positions also inherit the noise in the quote-implied
+       probabilities.
 
     **Verdict.** A position-based correction is easy to build and, with probability weights and a
     moderate λ, gives sensible all-long weights. But for the fair-variance number it is no better than
@@ -2542,8 +2774,9 @@ def appx_verdict(
     **Further reading.** Liu, *Optimal approximations of nonlinear payoffs in static replication*,
     Journal of Futures Markets 30(11), 2010: its "least expected squares" method picks the weights on
     fixed listed strikes to minimise the expected squared payoff error, the last row of the table. Leung &
-    Lorig, *Optimal static quadratic hedging*, Quantitative Finance 16(9), 2016: a model-free version
-    with a cost constraint. Both need a density or a model. The regularised least squares above is a
+    Lorig, *Optimal static quadratic hedging*, Quantitative Finance 16(9), 2016: a closed-form static hedge
+    under a cost constraint. Its objective is an expected squared error, so it still needs a distribution. Both need a
+    density or a model. The regularised least squares above is a
     cheap, model-light approximation, and λ controls how far it moves toward their zig-zagging optimum.
     """)
     return
