@@ -1120,13 +1120,63 @@ def corr_md(mo):
     The last step uses $\bar K_i\approx F$ for the gaps that matter, since most of the probability sits
     near the forward, and $\sum_i p_i\approx1$.
 
+    *This last step is only a rule of thumb for intuition and for the size estimate below. The code does not use it: it computes $p_i$ and the mean error gap by gap, using each gap's own strikes and the exact average of chord $-$ $f$ from (b). Because $1/K^2$ is convex, the rule of thumb is slightly below the exact correction.*
+
     **(d) The probabilities come from the quotes.** Differentiate $P(K)=\mathbb E[(K-S_T)^+]$ in
     $K$: $P'(K)=\text{Prob}(S_T<K)$. A put spread per point of width is a digital option. So the slope of
     the quoted put prices across a gap is the probability of finishing below the middle of that gap.
     On the call side $1+C'(K)$ gives the same thing. Interpolating these mid-gap probabilities to the
     strikes gives the cumulative distribution at every strike, and $p_i$ is the difference between
     neighbours. No model is needed.
+    """),
+    mo.accordion({"Why the slope of the put prices is a probability (click to open)": mo.md(r"""
+    **Step 1: the derivative of $P$ is a probability.** Fix one outcome $S$ and treat the payoff as a function of
+    the strike: $(K-S)^+$ is $0$ for $K<S$ and $K-S$ for $K>S$. Its slope in $K$ is $0$ and then $1$, which is the
+    indicator $\mathbf 1\{S<K\}$ (the kink at $K=S$ is a single point and does not matter). Averaging over outcomes,
 
+    $$
+    P'(K)=\mathbb E\big[\mathbf 1\{S_T<K\}\big]=\text{Prob}(S_T<K).
+    $$
+
+    The same thing from a density $\varphi$ of $S_T$: $P(K)=\int_0^K(K-s)\,\varphi(s)\,ds$, so
+    $P'(K)=(K-K)\,\varphi(K)+\int_0^K\varphi(s)\,ds=\int_0^K\varphi(s)\,ds$. The boundary term vanishes. Differentiating
+    once more gives $P''(K)=\varphi(K)$, the density of $S_T$ (the appendix test uses this).
+
+    **Step 2: what the quotes give us.** We never see $P'$, only $P$ at the listed strikes. Across a gap $[a,b]$ of
+    width $h$ the slope is $\frac{P(b)-P(a)}{h}$. That is the price of a put spread (long the $b$ put, short the $a$
+    put) divided by its width. Per point of width, its payoff is
+
+    $$
+    \frac{(b-S)^+-(a-S)^+}{h}=\begin{cases}1 & S<a \\ \frac{b-S}{h} & a<S<b \\ 0 & S>b.\end{cases}
+    $$
+
+    As $h\to0$ this becomes a digital that pays 1 when $S_T$ finishes below $K$. For a 5-point gap it is a slightly
+    smoothed digital. So a put spread per point of width behaves like a digital, and the approximation gets closer
+    as the gap narrows.
+
+    **Step 3: why the middle of the gap.** The price of that payoff is
+    $\text{Prob}(S_T<a)+\mathbb E\big[\tfrac{b-S_T}{h}\,;\,a<S_T<b\big]$. If $S_T$ is spread roughly evenly inside the
+    gap, the average of $\frac{b-S}{h}$ over the gap is $\tfrac12$, so the price is about
+    $\text{Prob}(S_T<a)+\tfrac12\,\text{Prob}(a<S_T<b)=\text{Prob}\big(S_T<\tfrac{a+b}2\big)$. Another way to see it:
+    $\frac{P(b)-P(a)}{h}$ is the average of $P'(K)=\text{Prob}(S_T<K)$ over $K\in[a,b]$, and for a smooth curve that
+    average is its value at the midpoint, up to an error of order $h^2$.
+
+    **Step 4: numbers from the demo quotes.** The puts at 7600 and 7605 cost 37.6786 and 38.8934. The slope is
+    $\frac{38.8934-37.6786}{5}=0.243$, so there is a 24.3% chance of finishing below 7602.5. The code's CDF (built in step 6) at the two
+    strikes is 0.2382 and 0.2479; their average, 0.2430, is consistent with the slope, and their difference,
+    about 0.0096, is $p_i$, the probability of landing in this gap $[K_i,K_{i+1}]$: roughly 1%.
+
+    **Step 5: the call side.** For calls, $C(K)=\mathbb E[(S_T-K)^+]$ has slope $C'(K)=-\text{Prob}(S_T>K)$, so
+    $\text{Prob}(S_T<K)=1+C'(K)$. This agrees with put-call parity: with undiscounted prices $C-P=F-K$, so
+    $C'-P'=-1$. As elsewhere in the notebook, the code uses puts below $K_0$ and calls from $K_0$ up.
+
+    **Step 6: from mid-gap probabilities to $p_i$.** The slopes give the CDF at the gap midpoints. The code draws a
+    straight line between neighbouring midpoints to get the CDF at each strike, clips it to $[0,1]$, forces it to be
+    non-decreasing (a CDF cannot fall, but noisy quotes can make it), and takes differences:
+    $p_i=\text{CDF}(K_{i+1})-\text{CDF}(K_i)$. The $p_i$ add up to slightly less than 1 (0.9988 on the demo): the
+    rest is the probability of finishing outside the listed strikes.
+    """)}),
+    mo.md(r"""
     **(e) What changes in the portfolio: nothing.** The correction is a *number*, not a position.
     A2 holds exactly Derman's options and just quotes a lower price (a smaller bond leg). The cost:
     Derman's price over-states the in-range part, while A2's price is a best estimate that can land on
@@ -2601,7 +2651,7 @@ def conclusions(MARKETS, SWEEP_T, mo, offset_threshold, vol_bp):
     return
 
 
-@app.cell(hide_code=True, expand_output=True)
+@app.cell(hide_code=True)
 def appx_md(mo):
     mo.vstack([
         mo.md(r"""
@@ -2671,14 +2721,14 @@ def appx_md(mo):
       moves, and the price falls by $\delta$. This is a correction applied as a number, like A2.
     * **Linear $\delta$**: every $r_i$ is the same, so every $\Delta r_i=0$. Only the bond and the forward
       move.
-    * **A bump at one strike.** Take strikes 100, 105, 110 and $\delta=(0,\,0.01,\,0)$.
+    * **A bump at one strike.** Take strikes 100, 105, 110 (interior strikes of a longer grid) and $\delta=(0,\,0.01,\,0)$.
       1. Slopes of $\delta$: $r=+0.002$ on 100–105 and $-0.002$ on 105–110.
       2. Weights: at 105, $\Delta r=-0.004$, so the weight **rises** by 0.004; pressing the middle down
          makes the payoff bend more there. At 100 and at 110, $\Delta r=+0.002$, so each weight **falls**
          by 0.002.
       3. Together that is a short butterfly $-0.002\,(C_{100}-2C_{105}+C_{110})$, a short tent of height
          0.01 centred on 105. It saves 0.01 times the price of a unit-height tent, i.e. 0.01 times roughly
-         the probability that $S_T$ ends within about 5 points of 105.
+         half the probability that $S_T$ ends within about 5 points of 105 (the tent averages half its peak height).
 
     A $\delta$ that varies slowly therefore barely bends, so it is almost all bond and forward. This is why
     the even-grid case below reduces to A2.
@@ -2696,7 +2746,9 @@ def appx_md(mo):
 
     * **On an even grid the smooth solution is just A2.** $\delta(K)\approx\frac{h^2}{6TK^2}$ very nearly
       solves the equations and varies slowly, so by the rule above it is almost all bond and forward. It bends only
-      slightly, which scales each weight by about $1-\frac{h^2}{2K^2}$, i.e. $1-2\times10^{-7}$ for 5-point
+      slightly. Compare the bend with Derman's own weight: $w^D\approx h f''=\frac{2h}{TK^2}$, while the change
+      to it is $\Delta r\approx h\,\delta''=\frac{h^3}{TK^4}$. The ratio is $\frac{\Delta r}{w^D}=\frac{h^2}{2K^2}$,
+      so each weight is scaled by about $1-\frac{h^2}{2K^2}$, i.e. $1-2\times10^{-7}$ for 5-point
       SPX strikes. Same price, same trades.
     * **Walking outward gap by gap fails.** Solve the equations one at a time, starting from $K_0$. Each new
       lowering is forced by the one before, $\delta_{i+1}=2e_i-\delta_i$, so an error passes on with its sign
@@ -2736,6 +2788,14 @@ def appx_md(mo):
       at closely spaced strikes a small absolute change is a large share of a small weight. The largest
       relative change therefore does not fall steadily with $\lambda$ (see the sweep table below). A small
       $\lambda$ fits the gap targets more closely.
+
+    **When it matters.** Only when the strike spacing is uneven. On an even grid, at any spacing, the smooth 
+    $\delta$ above is already the answer and the least squares just reproduces A2. In a separate test on the SVI 
+    market (not in this notebook), even grids of 5, 25 and 50 points all gave weight changes below $5\times10^{-5}$ 
+    and moved the payoff mismatch by 0.05 bp or less. The spacing size sets how big the correction is 
+    ($\propto h^2$: about 0.1 bp at 5 points, 2.4 bp at 25), not whether this method helps. The gain comes from 
+    jumps in spacing, mainly the wide wings of a real chain, and it shows up in the hedge, not the price 
+    (see the verdict below).
     """),
         mo.accordion({"How the least squares is set up in numpy (click to open)": mo.md(r"""
     In code this is one stacked linear system, solved by `np.linalg.lstsq`:
@@ -2841,7 +2901,7 @@ def appx_code(
     return ls_node_shifts, naive_node_shifts, node_portfolio
 
 
-@app.cell(hide_code=True, expand_output=True)
+@app.cell(hide_code=True)
 def appx_setup(
     Quotes,
     SviMarket,
