@@ -1,0 +1,5 @@
+/* Light grey page behind the explainer notebooks. Dark mode keeps marimo's own background. */
+:root:not(.dark):not(:has(body.dark)),
+:root:not(.dark):not(:has(body.dark)) * {
+  --background: #f0f0ee !important;
+}

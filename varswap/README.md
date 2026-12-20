@@ -1,7 +1,8 @@
 # Variance swap replication — discrete strikes, interactive
 
-Two [marimo](https://marimo.io) notebooks with Plotly charts on how a strip of listed options replicates a
-variance swap when strikes are discrete.
+[marimo](https://marimo.io) notebooks with Plotly charts. Two show how a strip of listed options replicates a
+variance swap when strikes are discrete; two more explain the volatility smile (`svi_explained.py` and
+`jump_diffusion_explained.py`).
 
 ## `varswap_practical.py` — the practical one (start here)
 
@@ -42,6 +43,12 @@ Six methods and many stress tests of large and uneven strike spacing:
 
 Markets are synthetic: Black–Scholes, the DDKZ linear skew, and Heston with Le Floc'h's SPX calibration on
 the listed January 2019 SPX strikes. A checks section reproduces published numbers from both papers.
+
+## `jump_diffusion_explained.py` — why there is a smile (for beginners)
+
+An introduction to Merton's jump-diffusion model: how occasional sudden jumps bend the flat Black–Scholes
+vol line into a smile, with sliders to build your own. A collapsible box compares the model with one-week SPX
+options (`data/spx_chain_2026-10-16.csv`).
 
 ## Run
 

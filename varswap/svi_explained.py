@@ -362,7 +362,6 @@ def deriv_figs(
 
 
     DERIV_FIGS = _deriv_figs()
-
     return (DERIV_FIGS,)
 
 
@@ -1561,20 +1560,28 @@ def merton_md(mo):
     _main = mo.md(r"""
     ### 5.5 A controlled experiment: SVI against a jump-diffusion smile
 
+    *New to this model?* `jump_diffusion_explained.py` builds it up step by step, with a worked price and sliders. Its average jump
+    $m$ is $\kappa$ in the box below, so "−6 %" means slightly different things: $\mu_J=-6\,\%$ here is $m\approx-5.7\,\%$ there.
+
     Real data mix model error with quote noise. Here the "market" is a model whose smile we know exactly: **Merton's (1976)
     jump-diffusion**, a diffusion with vol $\sigma_D$ plus Poisson jumps of intensity $\lambda$ per year whose log-size is
     $N(\mu_J,s_J^2)$. We price OTM options on a 5-point strike grid from 60 % to 120 % of $F=7000$, keep prices of at least the SPX
     tick (0.05, adjustable), fit SVI in vol space with equal weights and 27 starts, and look at the error. With $\lambda=0$ the
     smile is flat and SVI fits it exactly ($\beta\to0$), which serves as a control.
+
+    **Why this is a hard test.** The smile has two widths. The core is as wide as an ordinary move, $\sigma_D\sqrt T$, which shrinks
+    with expiry: 3.2 % at 30 days and 0.6 % at 1 day for $\sigma_D=11\,\%$. The wing is as wide as a jump, about 6 %, at every expiry.
+    So the two separate as $T\to0$, while SVI has a single width parameter, $\varsigma$.
     """)
     _deriv = mo.md(r"""
     **Result.** A Merton option price is a probability-weighted average of Black prices, one for each possible number of jumps:
     $$V=\sum_{n\ge0}\underbrace{\frac{e^{-\lambda T}(\lambda T)^n}{n!}}_{P(n\text{ jumps})}\,\text{Black}(F_n,K,T,\sigma_n).$$
 
-    **Why.** Given $n$ jumps, $\ln S_T$ is the diffusion's Gaussian plus $n$ Gaussian jumps, so it is Gaussian and the option is a
-    Black option. Its variance is $\sigma_D^2T+ns_J^2$, i.e. vol $\sigma_n=\sqrt{\sigma_D^2+ns_J^2/T}$. Its forward is
-    $F_n=F\exp\big(n(\mu_J+s_J^2/2)-\lambda\kappa T\big)$ with $\kappa=e^{\mu_J+s_J^2/2}-1$; the $-\lambda\kappa T$ term is the drift that
-    compensates the jumps, so that the $F_n$ average back to $F$.
+    **Why.** The log return is a diffusion plus a random number of jumps:
+    $$\ln\frac{S_T}{F}=\sigma_DW_T+\sum_{i=1}^{N_T}Y_i-\big(\tfrac12\sigma_D^2+\lambda\kappa\big)T,\qquad Y_i\sim N(\mu_J,s_J^2).$$
+    Fix $N_T=n$ and every term is Gaussian, so the option is a Black option with
+    $$\sigma_n=\sqrt{\sigma_D^2+\frac{ns_J^2}{T}},\qquad F_n=F(1+\kappa)^ne^{-\lambda\kappa T},\qquad \kappa=e^{\mu_J+s_J^2/2}-1.$$
+    Here $\kappa$ is the average percentage jump. The $\lambda\kappa T$ term offsets it, so the $F_n$ average back to $F$.
 
     60 terms is far more than needed for $\lambda T\le1$. *Checked in the code:* call minus put equals $F-K$ to $10^{-8}$, and
     $\lambda=0$ gives the Black price.
