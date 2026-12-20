@@ -12,7 +12,7 @@
 import marimo
 
 __generated_with = "0.25.1"
-app = marimo.App(width="medium")
+app = marimo.App(width="medium", css_file="notebook_style.css")
 
 
 @app.cell(hide_code=True)
@@ -470,12 +470,28 @@ def formula_md(DENSITY_FD_ERR, DERIV_FIGS, mo):
     with $\theta(0)=\alpha+\beta\big(-\rho\mu+\sqrt{\mu^2+\varsigma^2}\big)$ and $\theta'(0)=\beta\big(\rho-\mu/\sqrt{\mu^2+\varsigma^2}\big)$.
     A skew of $-1.0$ means the vol rises by 1 vol pt for every 1 % fall in the strike. (It follows from $\sigma=\sqrt{\theta/T}$.)
 
-    **Jump-wings parameters.** Gatheral–Jacquier (2014, eq. 3.5) rewrite SVI in five numbers traders read directly. With
+    **Jump-wings parameters.** Gatheral–Jacquier (2014, eq. 3.5) rewrite SVI in five numbers that each describe one
+    visible feature of the smile. (The raw parameters do not map to features this way: the ATM level alone mixes all five.) With
     $w_t=\theta(0)$:
     * $v_t=w_t/T$, the ATM variance;
     * $\psi_t=\theta'(0)/(2\sqrt{w_t})$, the ATM skew (equal to $\sqrt T$ times the skew above);
     * $p_t=\beta(1-\rho)/\sqrt{w_t}$ and $c_t=\beta(1+\rho)/\sqrt{w_t}$, the put- and call-wing slopes;
     * $\tilde v_t=\theta_{\min}/T$, the minimum implied variance (box 1.3).
+
+    **How to read them.** Example: a 3-month expiry ($T=0.25$) with a 20 % ATM vol, so one standard deviation is
+    $\sqrt{w_t}=20\%\times\sqrt{0.25}=10\%$ in log-strike.
+
+    | Number | Example | What it tells you |
+    |---|---|---|
+    | $v_t$ | 0.04 | ATM vol is $\sqrt{v_t}=20\%$ |
+    | $\tilde v_t$ | 0.0324 | The lowest vol on the smile is $\sqrt{\tilde v_t}=18\%$ |
+    | $\psi_t$ | −0.10 | Near ATM, one standard deviation down in strike raises the vol by about 10 % of itself: 20 % → 22 % |
+    | $p_t$ | 0.6 | Far out, each further standard deviation down adds 60 % of the ATM variance |
+    | $c_t$ | 0.2 | Far out, each further standard deviation up adds 20 % of the ATM variance |
+
+    The wing slopes $p_t$ and $c_t$ are slopes of total variance, not of vol, so they cannot be measured off a vol chart, where
+    the wings curve (box 1.6). Dividing by $\sqrt{w_t}$ measures strike distance in standard deviations, which makes $\psi_t$,
+    $p_t$ and $c_t$ easier to compare across expiries.
 
     *Checked in the code* to $10^{-6}$.
     """)
