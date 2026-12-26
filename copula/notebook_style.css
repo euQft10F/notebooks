@@ -1,0 +1,9 @@
+/* Light grey page behind the explainer notebooks. Dark mode keeps marimo's own background. */
+body:not(.dark) {
+  --background: #f0f0ee !important;
+}
+
+/* Shaded table rows: a very faint greyish red instead of marimo's light green. Hovered rows keep marimo's highlight. */
+body:not(.dark) .markdown table tbody tr:nth-child(odd):not(:hover) {
+  background: #f9f2f2;
+}

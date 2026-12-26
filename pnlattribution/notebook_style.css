@@ -1,0 +1,21 @@
+/* Light grey page behind the explainer notebooks. Dark mode keeps marimo's own background. */
+:root:not(.dark):not(:has(body.dark)),
+:root:not(.dark):not(:has(body.dark)) * {
+  --background: #f0f0ee !important;
+}
+
+/* Tinted rows of the striped tables (light mode only). The colour is a variable because accordions
+   render in a shadow DOM: variables reach inside it, :root selectors do not. */
+:root:not(.dark):not(:has(body.dark)) {
+  --table-tint: #f9f2f2;
+}
+.markdown table tbody tr:nth-child(odd) {
+  background: var(--table-tint, var(--lime-2)) !important;
+}
+
+/* Centre the tables on the page. */
+.markdown table {
+  width: fit-content !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+}
